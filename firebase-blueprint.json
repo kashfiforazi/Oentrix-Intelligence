@@ -1,0 +1,111 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "User profile and statistics",
+      "type": "object",
+      "properties": {
+        "displayName": { "type": "string" },
+        "email": { "type": "string" },
+        "photoURL": { "type": "string" },
+        "isPremium": { "type": "boolean" },
+        "isVerified": { "type": "boolean" },
+        "dailyMessageCount": { "type": "number" },
+        "lastMessageReset": { "type": "string", "format": "date-time" },
+        "totalChats": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "createdAt"]
+    },
+    "Chat": {
+      "title": "Chat",
+      "description": "A conversation thread",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "modelId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "modelId", "createdAt"]
+    },
+    "Message": {
+      "title": "Message",
+      "description": "A single message in a chat",
+      "type": "object",
+      "properties": {
+        "role": { "type": "string", "enum": ["user", "model"] },
+        "text": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["role", "text", "createdAt"]
+    },
+    "AppConfig": {
+      "title": "App Config",
+      "description": "Global application configuration",
+      "type": "object",
+      "properties": {
+        "geminiKey": { "type": "string" },
+        "openRouterKey": { "type": "string" },
+        "activeModel": { "type": "string" },
+        "stripeKey": { "type": "string" },
+        "bkashNumber": { "type": "string" },
+        "nagadNumber": { "type": "string" },
+        "binanceAddress": { "type": "string" },
+        "premiumPrice": { "type": "string" }
+      }
+    },
+    "PaymentRequest": {
+      "title": "Payment Request",
+      "description": "Subscription payment submissions",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "email": { "type": "string" },
+        "method": { "type": "string", "enum": ["bkash", "nagad", "binance"] },
+        "transactionId": { "type": "string" },
+        "amount": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "method", "transactionId", "status", "createdAt"]
+    },
+    "TrainingData": {
+      "title": "Training Data",
+      "description": "Custom knowledge base for AI training",
+      "type": "object",
+      "properties": {
+        "question": { "type": "string" },
+        "answer": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["question", "answer", "createdAt"]
+    }
+  },
+  "firestore": {
+    "users/{userId}": {
+      "schema": "User",
+      "description": "User profiles"
+    },
+    "users/{userId}/chats/{chatId}": {
+      "schema": "Chat",
+      "description": "User conversation threads"
+    },
+    "users/{userId}/chats/{chatId}/messages/{messageId}": {
+      "schema": "Message",
+      "description": "Messages within a conversation"
+    },
+    "app_config/{configId}": {
+      "schema": "AppConfig",
+      "description": "System wide configuration settings"
+    },
+    "training_data/{dataId}": {
+      "schema": "TrainingData",
+      "description": "AI knowledge injection data"
+    },
+    "payments/{paymentId}": {
+      "schema": "PaymentRequest",
+      "description": "User subscription payment requests"
+    }
+  }
+}

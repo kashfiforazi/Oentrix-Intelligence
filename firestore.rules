@@ -1,0 +1,139 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. Default Deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 0.1 Test connection rule (Safe ping)
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // --- Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isVerified() {
+      return request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        (request.auth.token.email != null && request.auth.token.email.toLowerCase() == 'mdkawsarforazi.biz@gmail.com') ||
+        (request.auth.uid == 'nKWRhV4OLuQeeN6xGRRbpylPyuu1')
+      );
+    }
+
+    // --- Validation Helpers ---
+    
+    function isValidUser(data) {
+      return data.keys().hasAll(['email', 'uid']) &&
+             data.email is string && data.email.size() <= 256 &&
+             (isAdmin() || data.uid == request.auth.uid) &&
+             (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 100)) &&
+             (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 1000)) &&
+             (!('isPremium' in data) || data.isPremium is bool) &&
+             (!('isVerified' in data) || data.isVerified is bool) &&
+             (!('isBanned' in data) || data.isBanned is bool) &&
+             (!('dailyMessageCount' in data) || data.dailyMessageCount is number) &&
+             (!('createdAt' in data) || data.createdAt is timestamp);
+    }
+
+    function isValidChat(data) {
+      return data.keys().hasAll(['title', 'modelId', 'createdAt']) &&
+             data.title is string && data.title.size() <= 200 &&
+             data.modelId is string && data.modelId.size() <= 100 &&
+             data.createdAt is timestamp &&
+             (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidMessage(data) {
+      return data.keys().hasAll(['role', 'text', 'createdAt']) &&
+             data.role in ['user', 'model'] &&
+             data.text is string && data.text.size() <= 10000 &&
+             data.createdAt is timestamp;
+    }
+
+    function isValidPayment(data) {
+      return data.keys().hasAll(['userId', 'method', 'transactionId', 'status', 'createdAt']) &&
+             data.userId == request.auth.uid &&
+             data.method in ['bkash', 'nagad', 'binance', 'stripe'] &&
+             data.transactionId is string && data.transactionId.size() <= 200 &&
+             data.status == 'pending' &&
+             data.createdAt == request.time;
+    }
+
+    // --- Collection Rules ---
+
+    match /users/{userId} {
+      allow list: if isAdmin();
+      allow get: if (isOwner(userId) || isAdmin()) && isValidId(userId);
+      allow create: if isOwner(userId) && isValidId(userId) && isValidUser(incoming()) && incoming().createdAt == request.time;
+      allow update: if (isOwner(userId) || isAdmin()) && isValidId(userId) && isValidUser(incoming()) && (
+        // Admin action: anything
+        isAdmin() ||
+        // User action: limited profile update
+        (
+          isOwner(userId) && 
+          incoming().email == existing().email && 
+          incoming().uid == existing().uid &&
+          (existing().keys().hasAll(['createdAt']) ? incoming().createdAt == existing().createdAt : true) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'lastLogin', 'updatedAt', 'dailyMessageCount', 'lastMessageReset', 'totalChats'])
+        )
+      );
+    }
+
+    match /users/{userId}/chats/{chatId} {
+      allow list, get: if (isOwner(userId) || isAdmin()) && isValidId(userId);
+      allow create: if isOwner(userId) && isValidId(userId) && isValidId(chatId) && isValidChat(incoming()) && incoming().createdAt == request.time;
+      allow update: if (isOwner(userId) || isAdmin()) && isValidId(userId) && isValidId(chatId) && (
+        isAdmin() ||
+        (isOwner(userId) && incoming().createdAt == existing().createdAt && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'updatedAt', 'modelId']))
+      );
+      allow delete: if (isOwner(userId) || isAdmin()) && isValidId(userId) && isValidId(chatId);
+    }
+
+    match /users/{userId}/chats/{chatId}/messages/{messageId} {
+      allow list, get: if (isOwner(userId) || isAdmin()) && isValidId(userId) && isValidId(chatId);
+      allow create: if isOwner(userId) && isValidId(userId) && isValidId(chatId) && isValidId(messageId) && isValidMessage(incoming()) && incoming().createdAt == request.time;
+      allow delete: if (isOwner(userId) || isAdmin()) && isValidId(userId) && isValidId(chatId) && isValidId(messageId);
+    }
+
+    match /payments/{paymentId} {
+      allow list: if isAdmin();
+      allow get: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isSignedIn() && isValidId(paymentId) && isValidPayment(incoming());
+      allow update: if isAdmin();
+    }
+
+    match /app_config/{configId} {
+      allow get: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    match /training_data/{dataId} {
+      allow list, get: if isSignedIn();
+      allow write: if isAdmin();
+    }
+  }
+}
